@@ -67,6 +67,8 @@ null_padding = true
 `;
 const BASE = "base.parquet";
 const SAIDA = "saida.parquet";
+const EXTRATO = "extrato.csv";
+const LIMITE_EXTRATO = 50;
 const PACOTES: duckdb.DuckDBBundles = {
   mvp: { mainModule: mvpWasm, mainWorker: mvpWorker },
   eh: { mainModule: ehWasm, mainWorker: ehWorker },
@@ -454,6 +456,69 @@ function falha(erro: unknown): ConversaoErro {
   if (erro instanceof ConversaoErro) return erro;
   const detalhe = erro instanceof Error ? erro.message : String(erro);
   return new ConversaoErro(`Não foi possível converter no navegador. ${detalhe}`);
+}
+
+function expressoesExtrato(): string {
+  return COLUNAS.map((coluna) => {
+    const citada = ident(coluna);
+    if (coluna === "DT_CALCO") {
+      return `strftime(CAST(${citada} AS DATE), '%Y-%m-%d') AS ${citada}`;
+    }
+    if (coluna === "HH_CALCO") {
+      return `substring(CAST(${citada} AS VARCHAR), 1, 8) AS ${citada}`;
+    }
+    if (TEXTO.has(coluna)) return `CAST(${citada} AS VARCHAR) AS ${citada}`;
+    return `CAST(${citada} AS BIGINT) AS ${citada}`;
+  }).join(", ");
+}
+
+function sqlExtrato(): string {
+  const ordem = ORDEM.map((coluna) => `${ident(coluna)} NULLS LAST`).join(", ");
+  return `
+    SELECT ${expressoesExtrato()}
+    FROM (
+      SELECT *
+      FROM read_parquet(${sqlTexto(BASE)})
+      ORDER BY ${ordem}
+      LIMIT ${LIMITE_EXTRATO}
+    ) AS extrato
+    ORDER BY ${ordem}
+  `;
+}
+
+export async function exportarExtratoCsv(arquivo: File): Promise<Uint8Array> {
+  let db: duckdb.AsyncDuckDB | null = null;
+  try {
+    db = await abrir();
+    const conn = await db.connect();
+    await ajustar(conn);
+    await db.registerFileBuffer(
+      BASE,
+      new Uint8Array(await arquivo.arrayBuffer()),
+    );
+    await validarBase(conn);
+    const [previa] = await consultar(
+      conn,
+      `SELECT COUNT(*) AS total FROM read_parquet(${sqlTexto(BASE)})`,
+    );
+    if (numero(previa?.total) === 0) {
+      throw new ConversaoErro(
+        "O Parquet não tem registros. O CSV não foi gerado.",
+      );
+    }
+    await conn.query(
+      `COPY (${sqlExtrato()}) TO ${sqlTexto(EXTRATO)} (FORMAT CSV, HEADER true, DELIMITER ';')`,
+    );
+    await db.flushFiles();
+    const bytes = await db.copyFileToBuffer(EXTRATO);
+    return bytes.slice();
+  } catch (erro) {
+    if (erro instanceof ConversaoErro) throw erro;
+    const detalhe = erro instanceof Error ? erro.message : String(erro);
+    throw new ConversaoErro(`Não foi possível gerar o extrato. ${detalhe}`);
+  } finally {
+    if (db) await db.terminate().catch(() => undefined);
+  }
 }
 
 export async function converterNoNavegador(

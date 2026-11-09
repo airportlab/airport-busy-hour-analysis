@@ -8,6 +8,9 @@ import {
 
 const LIMITE_VOLUME = 100 * 1024 * 1024;
 const NOME_PARQUET = "movimentacoes.parquet";
+const NOME_EXTRATO = "extrato-50.csv";
+
+type Ocupacao = "converter" | "extrato";
 
 function arquivoGerado(bytes: Uint8Array): File {
   const copia = bytes.slice();
@@ -19,7 +22,7 @@ function arquivoGerado(bytes: Uint8Array): File {
 export function GeracaoPage() {
   const [csvs, setCsvs] = useState<readonly File[]>([]);
   const [base, setBase] = useState<File | null>(null);
-  const [ocupado, setOcupado] = useState(false);
+  const [ocupado, setOcupado] = useState<Ocupacao | null>(null);
   const [lendo, setLendo] = useState(true);
   const [pronto, setPronto] = useState("");
   const [erro, setErro] = useState("");
@@ -77,7 +80,7 @@ export function GeracaoPage() {
       setErro("Informe ao menos um CSV.");
       return;
     }
-    setOcupado(true);
+    setOcupado("converter");
     try {
       const { converterNoNavegador } = await import(
         "../geracao/converterNoNavegador"
@@ -119,7 +122,37 @@ export function GeracaoPage() {
           : "Não foi possível converter no navegador.",
       );
     } finally {
-      setOcupado(false);
+      setOcupado(null);
+    }
+  }
+
+  async function extrato() {
+    if (base == null) return;
+    const arquivo = base;
+    const marca = reservarGravacao();
+    setPronto("");
+    setErro("");
+    setOcupado("extrato");
+    try {
+      const bytes = await enfileirar(async () => {
+        if (epoca.current !== marca) return null;
+        const { exportarExtratoCsv } = await import(
+          "../geracao/converterNoNavegador"
+        );
+        return exportarExtratoCsv(arquivo);
+      });
+      if (epoca.current !== marca || bytes == null) return;
+      baixarArquivo(NOME_EXTRATO, bytes, "text/csv");
+      setPronto(`Pronto. O download de ${NOME_EXTRATO} começou.`);
+    } catch (falha) {
+      if (epoca.current !== marca) return;
+      setErro(
+        falha instanceof Error
+          ? falha.message
+          : "Não foi possível gerar o extrato.",
+      );
+    } finally {
+      setOcupado(null);
     }
   }
 
@@ -166,7 +199,7 @@ export function GeracaoPage() {
 
   const volume =
     csvs.reduce((soma, arquivo) => soma + arquivo.size, 0) + (base?.size ?? 0);
-  const travado = ocupado || lendo;
+  const travado = ocupado != null || lendo;
 
   return (
     <div className="stack">
@@ -231,9 +264,18 @@ export function GeracaoPage() {
           {volume > LIMITE_VOLUME ? (
             <p>Esse volume pode falhar no navegador.</p>
           ) : null}
+          <p>O extrato traz as 50 primeiras linhas do Parquet carregado.</p>
           <div className="actions">
             <button type="submit" disabled={travado}>
-              {ocupado ? "Convertendo…" : "Converter e baixar"}
+              {ocupado === "converter" ? "Convertendo…" : "Converter e baixar"}
+            </button>
+            <button
+              type="button"
+              className="ghost"
+              disabled={travado || base == null}
+              onClick={() => void extrato()}
+            >
+              {ocupado === "extrato" ? "Gerando…" : "Extrato de 50 linhas"}
             </button>
           </div>
           {pronto ? (
