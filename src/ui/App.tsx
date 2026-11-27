@@ -1,5 +1,6 @@
 import { useState } from "react";
 import "./app.css";
+import { DhpPage } from "./DhpPage";
 import { GeracaoPage } from "./GeracaoPage";
 
 const CAPACITY_SITE = "https://airportlab.github.io/airport-capacity/";
@@ -11,11 +12,12 @@ const OFL_LICENSE_URL =
 const UNOFFICIAL_NOTICE =
   "Ferramenta não oficial. Não substitui o PEA, a ANAC nem um estudo assinado.";
 
-type Section = "metodos" | "geracao" | "sobre";
+type Section = "metodos" | "geracao" | "dhp" | "sobre";
 
 const TABS: readonly { id: Exclude<Section, "sobre">; label: string }[] = [
   { id: "metodos", label: "Métodos" },
   { id: "geracao", label: "Geração" },
+  { id: "dhp", label: "DHP" },
 ];
 
 const METHODS: readonly { title: string; text: string }[] = [
@@ -107,6 +109,7 @@ export function App() {
             </nav>
             {section === "metodos" ? <MetodosPage /> : null}
             {section === "geracao" ? <GeracaoPage /> : null}
+            {section === "dhp" ? <DhpPage /> : null}
           </>
         )}
       </div>

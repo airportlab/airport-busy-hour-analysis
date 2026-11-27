@@ -244,10 +244,56 @@
   color: var(--ink);
 }
 
-.field input {
+.field input,
+.field select {
   font: inherit;
   font-weight: 400;
   max-width: 100%;
+}
+
+.filtros .field input,
+.filtros .field select {
+  width: 100%;
+}
+
+.filtros {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 16px;
+}
+
+.voos-contagem {
+  margin: 16px 0 12px;
+  color: var(--muted);
+}
+
+.tabela-rolagem {
+  overflow-x: auto;
+}
+
+.tabela-voos {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+}
+
+.tabela-voos th,
+.tabela-voos td {
+  border-bottom: 1px solid var(--border);
+  padding: 8px 10px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.tabela-voos th {
+  background: var(--sand);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.tabela-voos td.num,
+.tabela-voos th.num {
+  text-align: right;
 }
 
 .status {
@@ -305,5 +351,9 @@ button.linkish {
 
   .panel {
     padding: 16px;
+  }
+
+  .filtros {
+    grid-template-columns: 1fr;
   }
 }
